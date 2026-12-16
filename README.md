@@ -1,23 +1,15 @@
-﻿# PoE2 AI Workbench (Local & Offline)
+﻿# PoE2 AI Workbench
 
-A dark-mode, local browser workbench for **Path of Exile 2** powered by **Path of Building 2** (`pob-mcp`) and local **Ollama** (`qwen2.5:14b`).
+A local, offline browser and terminal assistant for Path of Exile 2 theorycrafting, powered by Path of Building 2 and local Ollama (`qwen2.5:14b`).
 
-## Features
-- **100% Local & Offline:** Zero API keys, zero cloud rate limits, and full privacy.
-- **One-Click Item Evaluation (`Paste & Evaluate`):** Copy any item in PoE 2 (`Ctrl + C`) and calculate exact DPS, EHP, Spirit, and Resistance deltas against your saved PoB2 build.
-- **Craft Check & Price Check:** Analyze open prefix/suffix tiers, `ilvl` viability, vendor actions, and PoE 2 Trade filter thresholds.
-- **Interactive PoE2 Character Paperdoll (`Gear Grid`):** Inspect equipped slots with `I` / `II` weapon set toggles and hover tooltips.
-- **Built-in Stock LuaJIT 2.1 Compatibility:** Includes an automatic on-load syntax pre-processor in `pob_bridge.lua` (`+=`, `-=`, `..=`, `?.`, arrow lambdas) so stock Windows LuaJIT runs `PathOfBuilding-PoE2` cleanly.
+## What It Does
+- **Offline Build & Gear Analysis:** Evaluates copied items (`Ctrl + C`) against your saved build for DPS, EHP, Spirit, and Resistance changes without cloud APIs.
+- **Crafting & Trade Checks:** Breaks down open modifier slots, item level viability, vendor actions, and trade search thresholds.
+- **Character Paperdoll & Custom Tooltips:** Displays equipped gear across Weapon Set I and II with rarity colors, socketed rune effects, inline `Implicit:` lines, unique modifiers, and separated `[P]` Prefixes (merging two-line hybrids) and `[S]` Suffixes.
+- **Silent Windowless Launch:** Starts invisibly in the background via `launch_silent.ps1` (`pythonw.exe`) and opens straight to `http://localhost:8080`.
+- **Terminal Mode Included:** Run `poe2.py` for a fast command-line workflow with `/clip` and `/reload` commands.
 
-## Prerequisites
-1. **Path of Building Community (PoE2)** installed with at least one saved `.xml` build in `Documents\Path of Building (PoE2)\Builds`.
-2. **LuaJIT 2.1** (`winget install DEVCOM.LuaJIT` or installed in `%LOCALAPPDATA%\Programs\LuaJIT\bin\luajit.exe`).
-3. **Ollama** installed with `qwen2.5:14b` pulled (`ollama pull qwen2.5:14b`).
-4. **uv** Python package manager (`winget install astral-sh.uv`).
-
-## Quick Start
-1. Download or clone this repository.
-2. Double-click **`Start_PoE2_AI.bat`**.
-3. Your browser will automatically open **`http://localhost:8080`** with your newest PoB2 build loaded.
-
-*(Credits: Built on top of the MIT-licensed `pob-mcp` bridge and `PathOfBuilding-PoE2` calculation engine.)*
+## Setup & Launch
+1. Install Path of Building Community (PoE 2), LuaJIT 2.1, `uv`, and Ollama with `qwen2.5:14b`.
+2. Save your build XML inside `Documents\Path of Building (PoE2)\Builds`.
+3. Run `launch_silent.ps1` (or double-click `Start_PoE2_AI.bat`) to open `http://localhost:8080`.
