@@ -13,19 +13,50 @@ import re, xml.etree.ElementTree as ET
 
 def classify_poe2_mod(line):
     low = line.lower()
+    if "as extra" in low or "charges per second" in low or "if used while on low life" in low or "flask life recovery rate" in low or "flask mana recovery rate" in low:
+        return "Prefix"
     suffix_hints = (
         "resistance", "to strength", "to dexterity", "to intelligence", "to all attributes",
         "attack speed", "cast speed", "critical", "accuracy", "stun threshold", "stun buildup",
         "stun duration", "rarity of items", "life regeneration", "mana regeneration",
         "reduced attribute", "charm", "flask", "per enemy killed", "on kill", "leech",
-        "gain ", "blind", "maim", "bleed", "poison", "ignite", "chill", "shock", "freeze"
+        "gain ", "blind", "maim", "bleed", "poison", "ignite", "chill", "shock", "freeze",
+        "recovery rate", "to level of"
     )
-    # Note: 'gain X% of damage as extra' is a Prefix, whereas 'gain X life/mana per enemy killed' is a Suffix
-    if "as extra" in low:
-        return "Prefix"
     if any(k in low for k in suffix_hints):
         return "Suffix"
     return "Prefix"
+
+def merge_hybrid_prefixes(prefs):
+    merged = []
+    i = 0
+    while i < len(prefs):
+        cur = prefs[i]
+        nxt = prefs[i + 1] if i + 1 < len(prefs) else ""
+        c_low = cur.lower()
+        n_low = nxt.lower()
+
+        is_flat_def_pair = (
+            ("to armour" in c_low and ("to evasion rating" in n_low or "to maximum energy shield" in n_low)) or
+            ("to evasion rating" in c_low and "to maximum energy shield" in n_low)
+        )
+        is_pct_def_hybrid = (
+            ("increased armour" in c_low or "increased evasion" in c_low or "increased energy shield" in c_low) and
+            ("stun threshold" in n_low or "to maximum life" in n_low or "to maximum mana" in n_low)
+        )
+        is_phys_acc_hybrid = (
+            "increased physical damage" in c_low and "to accuracy rating" in n_low
+        )
+
+        if nxt and (is_flat_def_pair or is_pct_def_hybrid or is_phys_acc_hybrid):
+            c_clean = cur.replace("  [P] ", "").strip()
+            n_clean = nxt.replace("  [P] ", "").strip()
+            merged.append(f"  [P] {c_clean} / {n_clean}")
+            i += 2
+        else:
+            merged.append(cur)
+            i += 1
+    return merged
 
 def load_gear_from_xml(xml_path):
     slots_out = []
@@ -43,16 +74,28 @@ def load_gear_from_xml(xml_path):
             if not iid or not raw_lines:
                 continue
 
+            rarity = "RARE"
+            for l in raw_lines:
+                if l.startswith("Rarity:"):
+                    rarity = l.split(":", 1)[1].strip().upper()
+                    break
+
+            has_two_title_lines = rarity in ("RARE", "UNIQUE")
+            granted_skills = {l.split(":", 1)[1].strip() for l in raw_lines if l.startswith("Grants Skill:")}
+
             title_lines = []
             base_stats = []
+            rune_names = []
+            rune_mods = []
             implicits = []
             prefixes = []
             suffixes = []
+            unique_mods = []
             imp_remaining = 0
             in_mods = False
 
-            skip_prefixes = ("Rarity:", "Unique ID:", "Item Level:", "Quality:", "Sockets:", "LevelReq:", "Variant:", "Selected Variant:", "Rune:")
-            stat_prefixes = ("Armour:", "Evasion:", "Energy Shield:", "Ward:", "Physical Damage:", "Elemental Damage:", "Critical Strike Chance:", "Attacks per Second:", "Weapon Range:", "Block Chance:", "Spirit:", "Recovers ", "Consumes ", "Lasts ", "Requires ")
+            skip_prefixes = ("Rarity:", "Unique ID:", "Item Level:", "Sockets:", "LevelReq:", "Variant:", "Selected Variant:")
+            stat_prefixes = ("Armour:", "Evasion:", "Energy Shield:", "Ward:", "Physical Damage:", "Elemental Damage:", "Critical Strike Chance:", "Attacks per Second:", "Weapon Range:", "Block Chance:", "Spirit:", "Charm Slots:", "Recovers ", "Consumes ", "Lasts ", "Requires ")
 
             for line in raw_lines:
                 if line.startswith("Implicits:"):
@@ -62,22 +105,38 @@ def load_gear_from_xml(xml_path):
                         imp_remaining = 0
                     in_mods = True
                     continue
-                if line.startswith(skip_prefixes):
-                    if line.startswith(("Rune:", "Quality:")) and not line.endswith(": 0") and not line.endswith(": None"):
+
+                if line.startswith("Rune:"):
+                    rval = line.split(":", 1)[1].strip()
+                    if rval and rval != "None" and rval not in granted_skills:
+                        if rval not in rune_names:
+                            rune_names.append(rval)
+                    continue
+
+                if line.startswith("Quality:"):
+                    if not line.endswith(": 0"):
                         base_stats.append(line)
                     continue
 
+                if line.startswith(skip_prefixes):
+                    continue
+
+                is_rune_mod = "{rune}" in line
                 is_crafted = "{crafted}" in line
                 clean_line = re.sub(r"\{[^}]*\}", "", line).strip()
                 if not clean_line:
                     continue
 
                 if imp_remaining > 0:
-                    implicits.append(f"Implicit: {clean_line}")
+                    if is_rune_mod:
+                        rune_mods.append(f"  {clean_line}")
+                    else:
+                        implicits.append(f"Implicit: {clean_line}")
                     imp_remaining -= 1
                     continue
 
-                if not in_mods and len(title_lines) < 2 and ":" not in clean_line:
+                max_titles = 2 if has_two_title_lines else 1
+                if not in_mods and len(title_lines) < max_titles and ":" not in clean_line and not clean_line.startswith(stat_prefixes):
                     title_lines.append(clean_line)
                     continue
 
@@ -86,27 +145,38 @@ def load_gear_from_xml(xml_path):
                     continue
 
                 in_mods = True
-                tag = " (Crafted)" if is_crafted else ""
-                if classify_poe2_mod(clean_line) == "Suffix":
-                    suffixes.append(f"  [S] {clean_line}{tag}")
+                if rarity == "UNIQUE":
+                    unique_mods.append(f"  {clean_line}")
                 else:
-                    prefixes.append(f"  [P] {clean_line}{tag}")
+                    tag = " (Crafted)" if is_crafted else ""
+                    if classify_poe2_mod(clean_line) == "Suffix":
+                        suffixes.append(f"  [S] {clean_line}{tag}")
+                    else:
+                        prefixes.append(f"  [P] {clean_line}{tag}")
 
             sections = []
             header_parts = []
             if len(title_lines) >= 2:
                 header_parts.append(title_lines[1])
             header_parts.extend(base_stats)
+            if rune_names:
+                header_parts.append("Socketed: " + ", ".join(rune_names))
             if header_parts:
                 sections.append(chr(10).join(header_parts))
+
+            if rune_mods:
+                sections.append("Rune Effects:" + chr(10) + chr(10).join(rune_mods))
             if implicits:
                 sections.append(chr(10).join(implicits))
+            if unique_mods:
+                sections.append("Unique Modifiers:" + chr(10) + chr(10).join(unique_mods))
             if prefixes:
+                prefixes = merge_hybrid_prefixes(prefixes)
                 sections.append("Prefixes:" + chr(10) + chr(10).join(prefixes))
             if suffixes:
                 sections.append("Suffixes:" + chr(10) + chr(10).join(suffixes))
 
-            details[iid] = json.dumps({"raw": (chr(10) + "──────────────────────" + chr(10)).join(sections)})
+            details[iid] = json.dumps({"raw": f"Rarity: {rarity}" + chr(10) + (chr(10) + "──────────────────────" + chr(10)).join(sections)})
             if len(title_lines) >= 2:
                 names_by_id[iid] = f"{title_lines[0]}, {title_lines[1]}"
             elif title_lines:
@@ -270,6 +340,11 @@ if __name__ == "__main__":
     print(f"PoE2 AI Web GUI running at http://localhost:{PORT}")
     webbrowser.open(f"http://localhost:{PORT}")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+
+
+
+
+
 
 
 

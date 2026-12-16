@@ -145,9 +145,12 @@ function getPaperdollSlots() {
 }
 
 function detectRarity(raw, name) {
-  const s = (raw || '') + ' ' + (name || '');
-  if (s.includes('Rarity: UNIQUE') || s.includes('Foxshade')) return 'unique';
-  if (s.includes('Rarity: MAGIC') || s.includes(' of ') || s.includes("Lord's ") || s.includes('Prudent ') || s.includes('Dense ') || s.includes('Lush ')) return 'magic';
+  const r = raw || '';
+  const n = name || '';
+  if (r.includes('Rarity: UNIQUE') || n.includes('Foxshade')) return 'unique';
+  if (r.includes('Rarity: MAGIC')) return 'magic';
+  if (r.includes('Rarity: RARE')) return '';
+  if (n.includes(' of ') || n.startsWith('Prudent ') || n.startsWith('Dense ') || n.startsWith('Lush ')) return 'magic';
   return '';
 }
 
@@ -300,6 +303,7 @@ init();
 </script>
 </body>
 </html>
+
 
 
 
