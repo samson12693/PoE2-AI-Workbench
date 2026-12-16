@@ -1,0 +1,5 @@
+﻿*.zip
+*.bak
+pob2-runtime/
+pob-mcp/
+__pycache__/
